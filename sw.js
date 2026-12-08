@@ -20,7 +20,23 @@ self.addEventListener('notificationclick', (event) => {
   }));
 });
 
-// 앱 설치(홈 화면 아이콘)용. 오프라인 캐시는 하지 않고 네트워크 그대로 쓴다(장부는 늘 서버 최신이어야 함)
+// 처음 켤 때 빨리 뜨게(2026-12-08): 이름에 해시가 붙어 내용이 절대 안 바뀌는 앱 파일(assets/)과 아이콘만 폰에 저장해 두고 바로 쓴다.
+// 로딩이 빨리 끝나면 크롬이 화면 맨 위에 그리는 로딩 막대도 짧아진다. index.html·장부 데이터(Supabase)는 늘 네트워크(서버 최신, 새 버전 안내도 그대로).
+// 예전의 빈 fetch 처리기는 모든 요청을 서비스 워커로 돌려 오히려 느리게 해서 없앴다
+const ASSET_CACHE = 'jdv-assets-v1';
 self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
-self.addEventListener('fetch', () => {});
+self.addEventListener('activate', (event) => event.waitUntil((async () => {
+  for (const key of await caches.keys()) if (key.startsWith('jdv-assets-') && key !== ASSET_CACHE) await caches.delete(key);
+  await self.clients.claim();
+})()));
+self.addEventListener('fetch', (event) => {
+  const url = new URL(event.request.url);
+  if (event.request.method !== 'GET' || url.origin !== self.location.origin || !/\/(assets|icons)\//.test(url.pathname)) return;   // 그 밖은 브라우저가 그대로
+  event.respondWith(caches.open(ASSET_CACHE).then(async (cache) => {
+    const hit = await cache.match(event.request);
+    if (hit) return hit;
+    const response = await fetch(event.request);
+    if (response.ok) void cache.put(event.request, response.clone());
+    return response;
+  }));
+});
