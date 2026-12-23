@@ -24,6 +24,12 @@ self.addEventListener('notificationclick', (event) => {
 // 로딩이 빨리 끝나면 크롬이 화면 맨 위에 그리는 로딩 막대도 짧아진다. index.html·장부 데이터(Supabase)는 늘 네트워크(서버 최신, 새 버전 안내도 그대로).
 // 예전의 빈 fetch 처리기는 모든 요청을 서비스 워커로 돌려 오히려 느리게 해서 없앴다
 const ASSET_CACHE = 'jdv-assets-v1';
+const ASSET_LIMIT = 20;   // 배포마다 새 이름 파일이 쌓이므로 오래된 것부터 버린다(한 판은 앱 파일 2개와 아이콘 6개)
+async function remember(cache, request, response) {
+  await cache.put(request, response);
+  const saved = await cache.keys();   // 넣은 순서
+  for (const old of saved.slice(0, Math.max(0, saved.length - ASSET_LIMIT))) await cache.delete(old);
+}
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil((async () => {
   for (const key of await caches.keys()) if (key.startsWith('jdv-assets-') && key !== ASSET_CACHE) await caches.delete(key);
@@ -36,7 +42,7 @@ self.addEventListener('fetch', (event) => {
     const hit = await cache.match(event.request);
     if (hit) return hit;
     const response = await fetch(event.request);
-    if (response.ok) void cache.put(event.request, response.clone());
+    if (response.ok) event.waitUntil(remember(cache, event.request, response.clone()));
     return response;
   }));
 });
