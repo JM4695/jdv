@@ -24,7 +24,7 @@ self.addEventListener('notificationclick', (event) => {
 // 로딩이 빨리 끝나면 크롬이 화면 맨 위에 그리는 로딩 막대도 짧아진다. index.html·장부 데이터(Supabase)는 늘 네트워크(서버 최신, 새 버전 안내도 그대로).
 // 예전의 빈 fetch 처리기는 모든 요청을 서비스 워커로 돌려 오히려 느리게 해서 없앴다
 const ASSET_CACHE = 'jdv-assets-v1';
-const ASSET_LIMIT = 20;   // 배포마다 새 이름 파일이 쌓이므로 오래된 것부터 버린다(한 판은 앱 파일 2개와 아이콘 6개)
+const ASSET_LIMIT = 20;   // 배포마다 새 이름 파일이 쌓이므로 오래된 것부터 버린다(한 판은 앱 파일 3개와 아이콘 6개)
 async function remember(cache, request, response) {
   await cache.put(request, response);
   const saved = await cache.keys();   // 넣은 순서
@@ -35,8 +35,22 @@ self.addEventListener('activate', (event) => event.waitUntil((async () => {
   for (const key of await caches.keys()) if (key.startsWith('jdv-assets-') && key !== ASSET_CACHE) await caches.delete(key);
   await self.clients.claim();
 })()));
+// 폰 공유 창에서 JDV 로 보낸 파일(manifest 의 share_target, 안드로이드 크롬만). 서버로 가지 않게 여기서 받아 이 폰에 잠깐 두고 앱을 연다.
+// 꺼내 가져오는 쪽은 src/intake/sharedFiles.ts(캐시 이름·머리글 이름을 같이 고칠 것)
+const SHARED_CACHE = 'jdv-shared-v1';
+async function receiveShared(request) {
+  try {
+    const files = (await request.formData()).getAll('files').filter((item) => typeof item !== 'string');
+    const cache = await caches.open(SHARED_CACHE);
+    const now = Date.now();
+    await Promise.all(files.map((file, index) => cache.put(`${self.registration.scope}shared/${now}-${index}`,
+      new Response(file, { headers: { 'X-File-Name': encodeURIComponent(file.name), 'X-Shared-At': String(now) } }))));
+  } catch (error) { console.error('공유 파일을 못 받음', error); }   // 못 받아도 앱은 연다(파일 고르기로 할 수 있게)
+  return Response.redirect(self.registration.scope, 303);
+}
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
+  if (event.request.method === 'POST' && url.href === `${self.registration.scope}share`) { event.respondWith(receiveShared(event.request)); return; }
   if (event.request.method !== 'GET' || url.origin !== self.location.origin || !/\/(assets|icons)\//.test(url.pathname)) return;   // 그 밖은 브라우저가 그대로
   event.respondWith(caches.open(ASSET_CACHE).then(async (cache) => {
     const hit = await cache.match(event.request);
