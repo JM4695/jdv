@@ -48,7 +48,24 @@ async function receiveShared(request) {
   } catch (error) { console.error('공유 파일을 못 받음', error); }   // 못 받아도 앱은 연다(파일 고르기로 할 수 있게)
   return Response.redirect(self.registration.scope, 303);
 }
+// 켤 때 흰 줄 대책(app/index.html 참고): boot-gate.js 응답을 첫 그림이 나왔다는 알림까지 미룬다. 알림이 안 와도 상한이 지나면 보내 앱은 늘 열린다
+const BOOT_GATE_MAX_MS = 500;
+const bootGates = new Map();   // 창 id → { opened, open }. 알림이 요청보다 먼저 올 수도 있어 둘 다 여기서 만든다
+function bootGate(clientId) {
+  if (!bootGates.has(clientId)) {
+    const gate = {};
+    gate.opened = new Promise((resolve) => { gate.open = resolve; });
+    bootGates.set(clientId, gate);
+    setTimeout(() => { gate.open(); bootGates.delete(clientId); }, BOOT_GATE_MAX_MS);
+  }
+  return bootGates.get(clientId);
+}
+self.addEventListener('message', (event) => { if (event.data === 'jdv:painted' && event.source) bootGate(event.source.id).open(); });
 self.addEventListener('fetch', (event) => {
+  if (event.request.url === `${self.registration.scope}boot-gate.js`) {
+    event.respondWith(bootGate(event.clientId).opened.then(() => new Response('', { headers: { 'Content-Type': 'text/javascript' } })));
+    return;
+  }
   const url = new URL(event.request.url);
   if (event.request.method === 'POST' && url.href === `${self.registration.scope}share`) { event.respondWith(receiveShared(event.request)); return; }
   if (event.request.method !== 'GET' || url.origin !== self.location.origin || !/\/(assets|icons)\//.test(url.pathname)) return;   // 그 밖은 브라우저가 그대로
