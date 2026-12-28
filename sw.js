@@ -49,7 +49,7 @@ async function receiveShared(request) {
   return Response.redirect(self.registration.scope, 303);
 }
 // 켤 때 흰 줄 대책(app/index.html 참고): boot-gate.js 응답을 첫 그림이 나왔다는 알림까지 미룬다. 알림이 안 와도 상한이 지나면 보내 앱은 늘 열린다
-const BOOT_GATE_MAX_MS = 500;
+const BOOT_GATE_MAX_MS = 1500;   // 500 이면 느리게 켜진 날(첫 그림 544ms, 폰 실측 2026-12-28) 문이 먼저 열려 대책이 안 걸렸다
 const bootGates = new Map();   // 창 id → { opened, open }. 알림이 요청보다 먼저 올 수도 있어 둘 다 여기서 만든다
 function bootGate(clientId) {
   if (!bootGates.has(clientId)) {

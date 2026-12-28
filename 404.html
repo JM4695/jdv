@@ -42,7 +42,7 @@
           }).observe({ type: 'paint', buffered: true });
           document.write('<script defer src="boot-gate.js"><\/script>');   // 해석을 붙잡으려면 문서에 적힌 스크립트여야 한다
           addEventListener('load', function () {
-            if (!painted) return;   // 첫 그림이 없으면 막대가 아직 안 찼으니 막아도 소용없다
+            if (!painted && !performance.getEntriesByName('first-contentful-paint').length) return;   // 첫 그림이 없으면 막대가 아직 안 찼으니 막아도 소용없다
             var until = performance.now() + LOADING_BAR_HIDE_MS;
             while (performance.now() < until) { /* 그리기를 막으려고 일부러 돈다 */ }
           }, { once: true });
@@ -58,7 +58,7 @@
         document.head.appendChild(font);
       }, { once: true });
     </script>
-    <script type="module" crossorigin src="/jdv/assets/index-CUcnvp1v.js"></script>
+    <script type="module" crossorigin src="/jdv/assets/index-CDkO6ahl.js"></script>
     <link rel="stylesheet" crossorigin href="/jdv/assets/index-DyzE9Ax3.css">
   </head>
   <body>
